@@ -2,7 +2,8 @@
    without touching code.
    - Alert banner (top of every page): "Alert" tab of the website Google Sheet
    - News and updates (Home, News page): "Updates" tab of the same Sheet
-   - Calendar (Home, Calendar page): public Google Calendars
+   - Events (Home "Coming up", Events page, one page per event): "Events" tab
+   - Calendar (Events page): public Google Calendars
    Editors get access by being shared on the Sheet or a calendar.
    Everything is shown as plain text; links must start with https://. */
 (function () {
@@ -13,6 +14,7 @@
     // Sheet "93rd Scouts website: news and alerts" (owner: Usman's Google account for now).
     updatesCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRvb62Tah_waRFKTjU-Bnw_WbEW_BInDqUV9l17gMZK-emBgyCiRJ3UUxS086iMXAyKC_IZvnFEdgUa/pub?gid=0&single=true&output=csv',
     alertCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRvb62Tah_waRFKTjU-Bnw_WbEW_BInDqUV9l17gMZK-emBgyCiRJ3UUxS086iMXAyKC_IZvnFEdgUa/pub?gid=1817506178&single=true&output=csv',
+    eventsCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRvb62Tah_waRFKTjU-Bnw_WbEW_BInDqUV9l17gMZK-emBgyCiRJ3UUxS086iMXAyKC_IZvnFEdgUa/pub?gid=1995710732&single=true&output=csv',
     // Public Google Calendars, in legend order.
     calendars: [
       { id: '4113e5d77a8f7989469026047fddd8e263b6dbae7af64b0bd9b95f1d81974ca9@group.calendar.google.com', name: 'Whole group', color: '#1c7a1f' },
@@ -21,7 +23,10 @@
     ],
     timeZone: 'America/Toronto',
     homeNewsCount: 3,
-    newsPageCount: 30
+    newsPageCount: 30,
+    homeEventsCount: 3,
+    pastEventsCount: 8,
+    groupEmail: '93rdmississaugascouts@gmail.com'
   };
 
   /* ---------- helpers ---------- */
@@ -171,7 +176,7 @@
   function embedSrc(mode, compact) {
     var p = ['ctz=' + encodeURIComponent(CONFIG.timeZone), 'mode=' + mode, 'showTitle=0', 'showPrint=0',
       'showTz=0', 'showCalendars=0', 'wkst=1', 'bgcolor=%23ffffff'];
-    p.push(compact ? 'showTabs=0&showNav=0&showDate=0' : 'showTabs=1');
+    p.push(compact ? 'showTabs=0&showNav=0&showDate=0' : 'showTabs=1&showNav=1&showDate=1');
     CONFIG.calendars.forEach(function (c) {
       p.push('src=' + encodeURIComponent(c.id));
       if (c.color) p.push('color=' + encodeURIComponent(c.color));
@@ -197,9 +202,10 @@
     }
     if (home) { home.textContent = ''; home.appendChild(iframe(embedSrc('AGENDA', true), 'Coming up: 93rd Mississauga Scouts calendar', 340)); }
     if (full) {
-      var wide = window.matchMedia('(min-width: 760px)').matches;
+      // Agenda (a list from today on) so the calendar never opens on an empty month.
+      // Visitors can switch to Week or Month with the tabs.
       full.textContent = '';
-      full.appendChild(iframe(embedSrc(wide ? 'MONTH' : 'AGENDA', false), '93rd Mississauga Scouts calendar', wide ? 640 : 520));
+      full.appendChild(iframe(embedSrc('AGENDA', false), '93rd Mississauga Scouts calendar', 560));
     }
     if (legend) {
       legend.textContent = '';
@@ -232,6 +238,233 @@
     }
   }
 
+
+  /* ---------- events: Home "Coming up", Events page, one page per event ---------- */
+  // Sheet tab "Events", one row per event. Columns (header row, any order):
+  // ID, Show, Section, Title, Start date, End date, Time, Place, Address, Summary,
+  // What to do, Sign-up link, Sign-up link text, Register by, Cost, What to bring,
+  // Details, Still to confirm, Recap, Contact.
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var events = null; // null: still loading; false: could not load; [] or list: loaded
+
+  function slugify(s) { return (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60); }
+  function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function dm(d) { return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+  function fmtRange(a, b) {
+    if (!b || +b === +a) return dm(a) + ' ' + a.getFullYear();
+    if (a.getFullYear() !== b.getFullYear()) return dm(a) + ' ' + a.getFullYear() + ' to ' + dm(b) + ' ' + b.getFullYear();
+    if (a.getMonth() === b.getMonth()) return DAYS[a.getDay()] + ' ' + a.getDate() + ' to ' + dm(b) + ' ' + b.getFullYear();
+    return dm(a) + ' to ' + dm(b) + ' ' + b.getFullYear();
+  }
+  function lines(text) {
+    return (text || '').split(/\n+/).map(function (l) { return l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim(); })
+      .filter(function (l) { return l; });
+  }
+  function secClass(sec) { return SECTION_CLASS[(sec || 'group').toLowerCase()] || 'group'; }
+  function chip(sec) { return el('span', 'live-chip live-chip-' + secClass(sec), sec || 'Group'); }
+  function isPast(ev) { return ev.end < today(); }
+
+  function normEvent(r) {
+    var s = parseDate(r['start date'] || r.date);
+    if (!s || !(r.title || '').trim() || !yes(r.show)) return null;
+    var e = parseDate(r['end date']);
+    if (!e || e < s) e = s;
+    return { id: slugify(r.id) || (slugify(r.title) + '-' + ymd(s)), r: r, start: s, end: e, section: (r.section || 'Group').trim() };
+  }
+
+  function dateBlock(ev) {
+    var b = el('div', 'ev-date');
+    b.setAttribute('aria-hidden', 'true');
+    var s = ev.start, e = ev.end, m = MONTHS[s.getMonth()], d = String(s.getDate());
+    if (+e !== +s) {
+      if (e.getMonth() !== s.getMonth()) m += '–' + MONTHS[e.getMonth()];
+      d += '–' + e.getDate();
+    }
+    b.appendChild(el('span', 'ev-m', m));
+    b.appendChild(el('span', 'ev-d', d));
+    return b;
+  }
+
+  function eventCard(ev, compact) {
+    var r = ev.r, past = isPast(ev);
+    var art = el('article', 'ev ev-' + secClass(ev.section) + (past ? ' ev-past' : ''));
+    art.appendChild(dateBlock(ev));
+    var body = el('div', 'ev-body');
+    var meta = el('p', 'live-news-meta');
+    meta.appendChild(chip(ev.section));
+    meta.appendChild(el('span', null, fmtRange(ev.start, ev.end === ev.start ? null : ev.end) + (r.time ? ' · ' + r.time : '')));
+    body.appendChild(meta);
+    var h = el('h3'), a = el('a', null, r.title);
+    a.href = '#event/' + ev.id;
+    h.appendChild(a);
+    body.appendChild(h);
+    if (r.place) body.appendChild(el('p', 'ev-where', r.place));
+    var sum = r.summary || (past ? lines(r.recap)[0] : '');
+    if (sum) body.appendChild(el('p', 'ev-sum', sum));
+    if (!past) {
+      var facts = el('ul', 'ev-facts'), regBy = parseDate(r['register by']);
+      if (r.cost && !compact) facts.appendChild(el('li', null, r.cost.split(',')[0]));
+      if (r['register by']) facts.appendChild(el('li', 'ev-due', 'Register by ' + (regBy ? dm(regBy) : r['register by'])));
+      if (facts.childNodes.length) body.appendChild(facts);
+    }
+    var more = el('span', 'ev-more', past ? 'What we did' : (!compact && r['what to do'] ? 'Details and what to do' : 'Details'));
+    more.setAttribute('aria-hidden', 'true');
+    body.appendChild(more);
+    art.appendChild(body);
+    return art;
+  }
+
+  function fillList(box, list, compact, emptyText) {
+    if (!box) return;
+    box.textContent = '';
+    if (!list.length) { box.appendChild(el('p', 'live-empty', emptyText)); return; }
+    var wrap = el('div', 'ev-list' + (compact ? ' ev-compact' : ' ev-grid'));
+    list.forEach(function (ev) { wrap.appendChild(eventCard(ev, compact)); });
+    box.appendChild(wrap);
+  }
+
+  function renderEventLists() {
+    var home = $('live-events-home'), up = $('live-events-upcoming'), past = $('live-events-past');
+    if (events === false) {
+      [[home, 'Events could not load just now. The Events page has the calendar.'],
+       [up, 'Events could not load just now. The calendar below still shows the dates.'],
+       [past, 'Events could not load just now.']].forEach(function (x) {
+        if (x[0]) { x[0].textContent = ''; x[0].appendChild(el('p', 'live-empty', x[1])); }
+      });
+      return;
+    }
+    var t = today(), yearAgo = new Date(t.getFullYear() - 1, t.getMonth(), t.getDate());
+    var upcoming = events.filter(function (e) { return e.end >= t; }).sort(function (a, b) { return a.start - b.start; });
+    var recent = events.filter(function (e) { return e.end < t && e.end >= yearAgo; }).sort(function (a, b) { return b.start - a.start; });
+    fillList(home, upcoming.slice(0, CONFIG.homeEventsCount), true, 'Nothing new is scheduled yet. See the Events page for regular meetings.');
+    fillList(up, upcoming, false, 'Nothing is scheduled right now. Regular meetings are listed below.');
+    fillList(past, recent.slice(0, CONFIG.pastEventsCount), false, 'Recent events will appear here.');
+  }
+
+  function section(parent, title) {
+    parent.appendChild(el('h2', null, title));
+    return parent;
+  }
+  function paras(parent, text) { lines(text).forEach(function (l) { parent.appendChild(el('p', null, l)); }); }
+  function list(parent, text, ordered) {
+    var ls = el(ordered ? 'ol' : 'ul', 'ev-steps');
+    lines(text).forEach(function (l) { ls.appendChild(el('li', null, l)); });
+    parent.appendChild(ls);
+  }
+  function mailLink(text) {
+    var m = (text || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    var span = el('span');
+    if (!m) { span.textContent = text; return span; }
+    var i = text.indexOf(m[0]);
+    if (i > 0) span.appendChild(document.createTextNode(text.slice(0, i)));
+    var a = el('a', null, m[0]);
+    a.href = 'mailto:' + m[0];
+    span.appendChild(a);
+    if (i + m[0].length < text.length) span.appendChild(document.createTextNode(text.slice(i + m[0].length)));
+    return span;
+  }
+
+  function renderEventPage() {
+    var box = $('live-event'), m = location.hash.match(/^#event\/(.+)$/);
+    if (!box || !m || events === null) return;
+    var id = decodeURIComponent(m[1]);
+    var ev = events ? events.filter(function (e) { return e.id === id; })[0] : null;
+    box.textContent = '';
+    var back = el('p', 'ev-back'), ba = el('a', null, '← All events');
+    ba.href = '#events';
+    back.appendChild(ba);
+    box.appendChild(back);
+    if (!ev) {
+      box.appendChild(el('h1', null, events === false ? 'Events could not load' : 'Event not found'));
+      box.appendChild(el('p', 'lede', events === false
+        ? 'Please try again in a few minutes.'
+        : 'This event may have moved or been removed. All current events are on the Events page.'));
+      document.title = 'Events · 93rd Mississauga Scouts';
+      return;
+    }
+    var r = ev.r, past = isPast(ev);
+    var head = el('header', 'ev-head ev-' + secClass(ev.section));
+    var meta = el('p', 'live-news-meta');
+    meta.appendChild(chip(ev.section));
+    meta.appendChild(el('span', null, past ? 'Recent event' : 'Upcoming event'));
+    head.appendChild(meta);
+    head.appendChild(el('h1', null, r.title));
+    if (r.summary) head.appendChild(el('p', 'lede', r.summary));
+    box.appendChild(head);
+
+    var layout = el('div', 'ev-layout'), main = el('div', 'ev-main'), side = el('aside', 'ev-key box');
+    side.setAttribute('aria-label', 'At a glance');
+    side.appendChild(el('h2', null, 'At a glance'));
+    var dl = el('dl');
+    function fact(k, v) {
+      if (!v) return;
+      dl.appendChild(el('dt', null, k));
+      var dd = el('dd');
+      if (typeof v === 'string') dd.textContent = v; else dd.appendChild(v);
+      dl.appendChild(dd);
+    }
+    fact('When', fmtRange(ev.start, ev.end === ev.start ? null : ev.end));
+    fact('Time', r.time);
+    if (r.place || r.address) {
+      var where = el('span');
+      if (r.place) where.appendChild(el('span', 'ev-place', r.place));
+      if (r.address) {
+        if (r.place) where.appendChild(el('br'));
+        var map = el('a', null, r.address);
+        map.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.address);
+        map.target = '_blank'; map.rel = 'noopener';
+        where.appendChild(map);
+      }
+      fact('Where', where);
+    }
+    fact('Cost', r.cost);
+    if (!past && r['register by']) {
+      var rb = parseDate(r['register by']);
+      fact('Register by', rb ? dm(rb) + ' ' + rb.getFullYear() : r['register by']);
+    }
+    fact('Questions', mailLink(r.contact || CONFIG.groupEmail));
+    side.appendChild(dl);
+    var signup = safeUrl(r['sign-up link']);
+    if (signup && !past) {
+      var sb = el('a', 'btn pri', (r['sign-up link text'] || 'Sign up') + ' (opens in a new tab)');
+      sb.href = signup; sb.target = '_blank'; sb.rel = 'noopener';
+      side.appendChild(sb);
+    }
+
+    if (past && r.recap) { section(main, 'What we did'); paras(main, r.recap); }
+    if (!past && r['what to do']) { section(main, 'What to do'); list(main, r['what to do'], true); }
+    if (r.details) { section(main, past ? 'About the event' : 'Details'); paras(main, r.details); }
+    if (!past && r['what to bring']) { section(main, 'What to bring'); list(main, r['what to bring'], false); }
+    if (!past && r['still to confirm']) {
+      var tbc = el('div', 'ev-tbc');
+      tbc.appendChild(el('b', null, 'Still to be confirmed: '));
+      tbc.appendChild(document.createTextNode(r['still to confirm'] + ' We will post it here and tell families.'));
+      main.appendChild(tbc);
+    }
+    if (!main.childNodes.length && r.summary) paras(main, r.summary);
+    if (!past) {
+      var cal = el('p', 'ev-cal');
+      cal.appendChild(document.createTextNode('Dates also appear on the group calendar. '));
+      var ca = el('a', null, 'Add the calendar to your phone');
+      ca.href = '#add-calendar';
+      cal.appendChild(ca);
+      main.appendChild(cal);
+    }
+    layout.appendChild(main);
+    layout.appendChild(side);
+    box.appendChild(layout);
+    document.title = r.title + ' · 93rd Mississauga Scouts';
+  }
+
+  function loadEvents() {
+    getCsv(CONFIG.eventsCsv).then(function (rows) {
+      events = rows === null ? false : rows.map(normEvent).filter(Boolean);
+      renderEventLists();
+      renderEventPage();
+    });
+  }
+
   /* ---------- volunteer interest form: opens the visitor's email app ---------- */
   function wireForm() {
     var form = $('interestForm');
@@ -257,6 +490,8 @@
     renderCalendar();
     getCsv(CONFIG.alertCsv).then(renderAlert);
     getCsv(CONFIG.updatesCsv).then(renderNews);
+    loadEvents();
+    window.addEventListener('hashchange', renderEventPage);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

@@ -18,3 +18,58 @@
 @media (max-width:860px){.live-two{grid-template-columns:1fr}}
 .addcal li ul{list-style:none;margin:.5rem 0 0;padding:0}
 .addcal li ul li{border:0;padding:.2rem 0;background:none}
+/* Chips: dark text on the lighter dark-mode section colours */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .live-chip{color:#121912}}
+:root[data-theme="dark"] .live-chip{color:#121912}
+
+/* Events: cards (Home "Coming up", Events page) */
+.ev-list{display:grid;gap:1rem;margin-top:1rem}
+@media (min-width:861px){.ev-list.ev-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ev{--sc:var(--c-group);position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem 1rem;background:var(--card);border:1px solid var(--rule);border-left:6px solid var(--sc);box-shadow:var(--shadow);padding:1rem 1.1rem;transition:transform .15s}
+.ev-troop,.ev-head.ev-troop{--sc:var(--c-troop)}.ev-cubs,.ev-head.ev-cubs{--sc:var(--c-cubs)}.ev-beavers{--sc:var(--c-beavers)}.ev-vent{--sc:var(--c-vent)}.ev-rovers{--sc:var(--c-rovers)}
+.ev:hover{transform:translateY(-2px)}
+.ev:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.ev-date{display:flex;flex-direction:column;align-items:center;min-width:4.4rem;padding:.45rem .5rem;border:2px solid var(--sc);border-radius:6px;text-align:center;line-height:1.05;align-self:start;background:var(--card2)}
+.ev-date .ev-m{font-variant-caps:all-small-caps;letter-spacing:.08em;font-weight:700;color:var(--muted)}
+.ev-date .ev-d{font-family:"Zilla Slab",Georgia,serif;font-weight:700;font-size:1.45rem;color:var(--ink);white-space:nowrap}
+.ev-body h3{margin:.3rem 0 .15rem;font-size:1.25rem}
+.ev-body h3 a{color:var(--ink);text-decoration:none}
+.ev-body h3 a::after{content:"";position:absolute;inset:0}
+.ev-body h3 a:focus-visible{outline:none}
+.ev-where{margin:0;color:var(--muted);font-weight:700;font-size:.95rem}
+.ev-sum{margin:.35rem 0 0}
+.ev-facts{list-style:none;padding:0;margin:.55rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem .5rem;font-size:.92rem}
+.ev-facts li{background:var(--card2);border:1px solid var(--rule);border-radius:6px;padding:.1rem .55rem}
+.ev-facts .ev-due{border-color:#c9a800;background:#fff6c7;color:#2a2200;font-weight:700}
+.ev-more{display:inline-block;margin-top:.55rem;font-weight:700;color:var(--link);text-decoration:underline;text-underline-offset:2px}
+.ev-more::after{content:" →"}
+.ev-past .ev-date{border-style:dashed}
+.ev-compact .ev{padding:.8rem .9rem}
+.ev-compact .ev-date{min-width:3.9rem}
+.ev-compact .ev-date .ev-d{font-size:1.25rem}
+.ev-compact .ev-body h3{font-size:1.12rem}
+.ev-regular{grid-template-columns:repeat(2,1fr)}
+@media (max-width:860px){.ev-regular{grid-template-columns:1fr}}
+@media (max-width:420px){.ev{grid-template-columns:1fr}.ev-date{flex-direction:row;gap:.4rem;min-width:0;padding:.2rem .6rem;justify-self:start}.ev-date .ev-d{font-size:1.1rem}}
+
+/* Events: one page per event */
+.ev-back{margin:0 0 1.2rem}
+.ev-back a{font-weight:700}
+.ev-head{--sc:var(--c-group);border-left:6px solid var(--sc);padding-left:1rem;margin-bottom:1.6rem}
+.ev-head h1{margin:.35rem 0 .4rem}
+.ev-head .lede{margin:0;font-size:1.15rem}
+.ev-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:1.5rem 2.2rem;align-items:start}
+@media (max-width:860px){.ev-layout{grid-template-columns:1fr}.ev-key{order:-1}}
+.ev-main h2{font-size:1.45rem;margin:1.6rem 0 .5rem}
+.ev-main h2:first-child{margin-top:0}
+.ev-main p{max-width:65ch}
+.ev-steps{padding-left:1.4rem;margin:.4rem 0}
+.ev-steps li{margin:.35rem 0;max-width:62ch}
+.ev-key h2{font-size:1.2rem;margin:0 0 .6rem}
+.ev-key dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:.45rem .9rem}
+.ev-key dt{font-weight:700;color:var(--muted)}
+.ev-key dd{margin:0;overflow-wrap:anywhere}
+.ev-key .btn{display:block;text-align:center;margin-top:1rem}
+.ev-place{font-weight:700}
+.ev-tbc{background:#fff6c7;color:#2a2200;border:1px solid #c9a800;border-left:6px solid #c9a800;padding:.8rem 1rem;margin-top:1.6rem;max-width:65ch}
+.ev-cal{margin-top:1.6rem;color:var(--muted)}
